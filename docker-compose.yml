@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: trade_watch
+      POSTGRES_USER: trade_watch
+      POSTGRES_PASSWORD: trade_watch
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trade_watch -d trade_watch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  bot:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      APP_ENV: docker
+      TZ: Asia/Seoul
+      DATABASE_URL: postgresql+psycopg2://trade_watch:trade_watch@db:5432/trade_watch
+      MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-mock}
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
