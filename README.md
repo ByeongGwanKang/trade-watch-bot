@@ -178,7 +178,7 @@ notification_logs / price_snapshots
 
 기본값은 `MockMarketDataProvider`입니다. API 키 없이 `/report_now`, 스케줄 리포트, 테스트가 모두 동작합니다. 운영 환경에서는 `MARKET_DATA_PROVIDER=toss`와 Toss API 설정을 통해 `TossMarketDataProvider`로 교체할 수 있습니다.
 
-Toss Provider는 인증 헤더 생성, 요청 구성, 응답 파싱을 분리해 단위 테스트 가능하게 만들었습니다. KIS는 검증된 구현으로 포함하지 않고 향후 확장 가능한 Provider 후보로만 문서화합니다.
+Toss Provider는 공식 Open API 스펙에 맞춰 OAuth2 Client Credentials Grant로 access token을 발급받고, `GET /api/v1/prices?symbols=AAPL,MSFT` 응답의 `result[].lastPrice`를 현재가로 파싱합니다. 인증, 요청 구성, 응답 파싱은 분리되어 단위 테스트가 가능합니다. KIS는 검증된 구현으로 포함하지 않고 향후 확장 가능한 Provider 후보로만 문서화합니다.
 
 ### 사용자별 관심 종목 관리
 
@@ -367,13 +367,13 @@ Starting Telegram polling
 - `PRICE_RETRY_ATTEMPTS`
 - `PRICE_RETRY_DELAY_SECONDS`
 - `TOSS_API_BASE_URL`
-- `TOSS_API_TOKEN`
 - `TOSS_CLIENT_ID`
 - `TOSS_CLIENT_SECRET`
-- `TOSS_QUOTE_PATH`
+- `TOSS_TOKEN_PATH`
+- `TOSS_PRICES_PATH`
 - `TOSS_TIMEOUT_SECONDS`
 
-실제 Toss API 토큰과 Telegram 토큰은 `.env.example`에 넣지 말고 로컬 `.env` 또는 배포 환경의 secret manager에만 저장해야 합니다.
+실제 Toss API `client_id`, `client_secret`과 Telegram 토큰은 `.env.example`에 넣지 말고 로컬 `.env` 또는 배포 환경의 secret manager에만 저장해야 합니다.
 
 예시:
 
@@ -383,6 +383,17 @@ DATABASE_URL=
 MARKET_DATA_PROVIDER=mock
 APP_ENV=development
 TZ=Asia/Seoul
+```
+
+Toss 운영 Provider 사용 예시:
+
+```env
+MARKET_DATA_PROVIDER=toss
+TOSS_API_BASE_URL=https://openapi.tossinvest.com
+TOSS_CLIENT_ID=
+TOSS_CLIENT_SECRET=
+TOSS_TOKEN_PATH=/oauth2/token
+TOSS_PRICES_PATH=/api/v1/prices
 ```
 
 ## 15. 테스트 방법

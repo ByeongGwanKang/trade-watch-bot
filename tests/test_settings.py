@@ -11,16 +11,19 @@ def test_blank_optional_toss_values_are_treated_as_unset() -> None:
     settings = Settings(
         telegram_bot_token="test-token",
         database_url="sqlite:///./test.db",
-        toss_api_token="",
+        toss_client_id="",
+        toss_client_secret="",
     )
 
-    assert settings.toss_api_token is None
+    assert settings.toss_client_id is None
+    assert settings.toss_client_secret is None
 
 
 def test_market_data_provider_defaults_to_mock() -> None:
     settings = Settings(
         telegram_bot_token="test-token",
         database_url="sqlite:///./test.db",
+        market_data_provider="mock",
     )
 
     assert settings.market_data_provider == "mock"
@@ -57,13 +60,14 @@ def test_runtime_settings_require_telegram_token() -> None:
         validate_runtime_settings(settings)
 
 
-def test_runtime_settings_require_toss_token_when_toss_provider_is_selected() -> None:
+def test_runtime_settings_require_toss_client_credentials_when_toss_provider_is_selected() -> None:
     settings = Settings(
         telegram_bot_token="test-token",
         database_url="sqlite:///./test.db",
         market_data_provider="toss",
-        toss_api_token=None,
+        toss_client_id=None,
+        toss_client_secret=None,
     )
 
-    with pytest.raises(ValueError, match="TOSS_API_TOKEN"):
+    with pytest.raises(ValueError, match="TOSS_CLIENT_ID"):
         validate_runtime_settings(settings)

@@ -28,11 +28,11 @@ class Settings(BaseSettings):
     price_retry_attempts: int = Field(default=2)
     price_retry_delay_seconds: float = Field(default=0.5)
 
-    toss_api_base_url: str = Field(default="https://api.toss.example")
-    toss_api_token: str | None = Field(default=None)
+    toss_api_base_url: str = Field(default="https://openapi.tossinvest.com")
     toss_client_id: str | None = Field(default=None)
     toss_client_secret: str | None = Field(default=None)
-    toss_quote_path: str = Field(default="/market-data/quote")
+    toss_token_path: str = Field(default="/oauth2/token")
+    toss_prices_path: str = Field(default="/api/v1/prices")
     toss_timeout_seconds: float = Field(default=10.0)
 
     model_config = SettingsConfigDict(
@@ -43,7 +43,6 @@ class Settings(BaseSettings):
     )
 
     @field_validator(
-        "toss_api_token",
         "toss_client_id",
         "toss_client_secret",
         mode="before",
@@ -79,5 +78,9 @@ def database_kind(database_url: str) -> str:
 def validate_runtime_settings(settings: Settings) -> None:
     if not settings.telegram_bot_token or "replace-with" in settings.telegram_bot_token:
         raise ValueError("TELEGRAM_BOT_TOKEN must be set before starting the bot")
-    if settings.market_data_provider == "toss" and not settings.toss_api_token:
-        raise ValueError("TOSS_API_TOKEN is required when MARKET_DATA_PROVIDER=toss")
+    if settings.market_data_provider == "toss" and (
+        not settings.toss_client_id or not settings.toss_client_secret
+    ):
+        raise ValueError(
+            "TOSS_CLIENT_ID and TOSS_CLIENT_SECRET are required when MARKET_DATA_PROVIDER=toss"
+        )
