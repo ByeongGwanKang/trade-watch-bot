@@ -217,7 +217,7 @@ APScheduler의 CronTrigger를 사용합니다.
 
 ## 11. 로컬 실행 방법
 
-PowerShell 또는 로컬 `python` 명령어 실행은 개발용입니다. 터미널을 닫거나 PC가 꺼지면 Telegram Bot과 APScheduler도 함께 종료됩니다. 24시간 운영은 Docker/Koyeb 배포 방식으로 실행합니다.
+PowerShell 또는 로컬 `python` 명령어 실행은 개발용입니다. 터미널을 닫거나 PC가 꺼지면 Telegram Bot과 APScheduler도 함께 종료됩니다. 24시간 운영은 Docker와 Oracle Cloud Always Free VM 배포 방식으로 실행합니다.
 
 ```bash
 python -m venv .venv
@@ -288,42 +288,50 @@ Docker 컨테이너 기본 실행 명령은 다음입니다.
 CMD ["python", "-m", "trade_watch_bot"]
 ```
 
-`.env` 파일은 Docker 이미지에 복사하지 않습니다. Compose 실행 시에는 `env_file: .env`로 주입하고, Koyeb 운영 배포에서는 Koyeb Dashboard의 Environment Variables에 직접 등록합니다.
+`.env` 파일은 Docker 이미지에 복사하지 않습니다. Compose 실행 시에는 `env_file: .env`로 주입합니다. 운영 서버에서도 `.env`는 VM 내부에만 두고 Git에 커밋하지 않습니다.
 
-## 13. Koyeb + Supabase 운영 배포
+## 13. Oracle Cloud Always Free VM + Supabase 운영 배포
 
-운영 환경은 Koyeb Free Instance에서 Docker 컨테이너를 실행하고, Supabase PostgreSQL을 `DATABASE_URL`로 연결하는 구조를 기준으로 합니다.
+운영 환경은 Oracle Cloud Always Free VM에서 Docker 컨테이너를 24시간 실행하고, Supabase PostgreSQL을 `DATABASE_URL`로 연결하는 구조를 기준으로 합니다. Telegram polling 방식이므로 public HTTP endpoint나 도메인이 필요하지 않습니다.
 
 ### Supabase PostgreSQL 설정
 
 1. Supabase에서 프로젝트를 생성합니다.
-2. Project Settings -> Database -> Connection string에서 PostgreSQL 연결 문자열을 확인합니다.
-3. SQLAlchemy에서 사용할 수 있도록 다음 형태를 권장합니다.
+2. Project Settings -> Database -> Connection string에서 Session pooler 문자열을 확인합니다.
+3. 무료/IPv4 환경에서는 direct connection보다 Shared Pooler session mode를 권장합니다.
+4. SQLAlchemy에서 사용할 수 있도록 다음 형태를 권장합니다.
 
 ```text
-postgresql+psycopg2://postgres:<password>@<host>:5432/postgres
+postgresql+psycopg2://postgres.<project-ref>:<password>@aws-<region>.pooler.supabase.com:5432/postgres?sslmode=require
 ```
 
-Supabase 또는 다른 호스팅 서비스가 `postgres://...` 또는 `postgresql://...` 형태를 제공해도 앱 시작 시 `postgresql+psycopg2://...`로 정규화합니다.
+Supabase 또는 다른 호스팅 서비스가 `postgres://...` 또는 `postgresql://...` 형태를 제공해도 앱 시작 시 `postgresql+psycopg2://...`로 정규화합니다. 비밀번호에 특수문자가 있으면 URL 인코딩이 필요할 수 있습니다.
 
-4. Koyeb 환경변수 `DATABASE_URL`에 연결 문자열을 등록합니다.
-5. 현재 프로젝트는 앱 시작 시 `create_all()`로 초기 테이블을 생성합니다. 운영 데이터가 쌓인 이후 스키마 변경이 필요해지면 Alembic migration을 도입하는 것이 좋습니다.
+5. Oracle VM 내부 `.env`의 `DATABASE_URL`에 연결 문자열을 등록합니다.
+6. 현재 프로젝트는 앱 시작 시 `create_all()`로 초기 테이블을 생성합니다. 운영 데이터가 쌓인 이후 스키마 변경이 필요해지면 Alembic migration을 도입하는 것이 좋습니다.
 
-### Koyeb 배포 절차
+### Oracle VM 배포 절차
 
-1. 프로젝트를 GitHub repository에 push합니다.
-2. Koyeb에서 새 Web Service 또는 Worker 성격의 서비스를 생성하고 GitHub repository를 연결합니다.
-3. Builder는 Dockerfile 기반 배포를 선택합니다.
-4. Start Command를 별도로 지정해야 한다면 다음 값을 사용합니다.
+자세한 순서는 `docs/oracle-cloud-always-free.md`를 참고합니다.
+
+1. Oracle Cloud에서 Always Free VM을 생성합니다.
+2. VM에 SSH로 접속합니다.
+3. Docker와 Docker Compose plugin을 설치합니다.
+4. GitHub repository를 clone합니다.
+5. `.env.example`을 `.env`로 복사하고 실제 secret을 입력합니다.
+6. 운영용 Compose 파일로 봇 컨테이너를 실행합니다.
 
 ```bash
-python -m trade_watch_bot
+docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-Docker CMD를 그대로 사용해도 됩니다.
+7. 로그를 확인합니다.
 
-5. Koyeb Environment Variables에 아래 값을 직접 등록합니다. 로컬 `.env` 파일은 업로드하거나 커밋하지 않습니다.
-6. 배포 후 Koyeb Logs에서 다음 로그를 확인합니다.
+```bash
+docker compose -f docker-compose.prod.yml logs -f
+```
+
+정상 시작 시 다음 로그를 확인합니다.
 
 ```text
 Starting TradeWatchBot
@@ -334,17 +342,18 @@ APScheduler started
 Starting Telegram polling
 ```
 
-7. Telegram에서 `/start`, `/list`, `/report_now`로 봇 동작을 확인합니다.
+8. Telegram에서 `/start`, `/list`, `/report_now`로 봇 동작을 확인합니다.
 
-현재 MVP는 webhook이 아니라 polling 방식입니다. 따라서 public HTTP endpoint가 필수는 아닙니다. Koyeb의 포트/health check 요구가 강제되는 환경이라면 `/health` endpoint를 추가할 수 있지만, 현재 버전은 별도 HTTP API를 제공하지 않는 백그라운드 봇으로 문서화합니다.
+현재 MVP는 webhook이 아니라 polling 방식입니다. 따라서 public HTTP endpoint가 필수는 아닙니다. VM 방화벽에서 봇용 inbound port를 열 필요도 없습니다. SSH 접속용 22번 포트만 관리하면 됩니다.
 
 ### 24시간 동작 구조
 
 - Telegram Bot 프로세스와 APScheduler가 같은 앱 프로세스 안에서 24시간 실행됩니다.
 - APScheduler는 앱 시작 시 국내 시가, 국내 종가, 해외 시가, 해외 종가 job을 등록합니다.
 - 주식 가격 API는 24시간 계속 호출하지 않고 하루 4회 리포트 job 실행 시점에만 호출합니다.
-- Koyeb/Docker가 프로세스를 실행하고 재시작 정책을 담당합니다.
-- 무료 인스턴스는 포트폴리오/개인 사용 기준입니다. 대규모 사용자나 고빈도 알림이 필요하면 유료 인프라, worker 분리, 큐 기반 처리를 검토해야 합니다.
+- Docker Compose의 `restart: unless-stopped` 정책이 컨테이너 재시작을 담당합니다.
+- VM 재부팅 후에도 Docker 서비스가 자동 시작되도록 설정합니다.
+- Always Free VM은 포트폴리오/개인 사용 기준입니다. 대규모 사용자나 고빈도 알림이 필요하면 유료 인프라, worker 분리, 큐 기반 처리를 검토해야 합니다.
 
 ## 14. 환경변수 설정
 
